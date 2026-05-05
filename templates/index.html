@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FreshSense AI — Food Expiry Intelligence</title>
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<!-- Facts Ticker -->
+<div class="ticker-wrap">
+  <div class="ticker-label">💡 Did you know?</div>
+  <div class="ticker-track" id="ticker-track">Loading facts...</div>
+</div>
+
+<nav class="navbar">
+  <div class="nav-brand">
+    <span class="brand-icon">🥦</span>
+    <span class="brand-name">FreshSense <span class="brand-ai">AI</span></span>
+  </div>
+  <div class="nav-center">
+    <button class="tab-btn active" data-tab="predict" onclick="switchTab('predict')">🔮 Predict</button>
+    <button class="tab-btn" data-tab="batch"   onclick="switchTab('batch')">📋 Batch</button>
+    <button class="tab-btn" data-tab="tips"    onclick="switchTab('tips')">💡 Storage Tips</button>
+    <button class="tab-btn" data-tab="about"   onclick="switchTab('about')">🧠 About</button>
+  </div>
+  <div class="nav-right">
+    <span id="nav-weather" class="nav-weather">🌡 Fetching...</span>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- ══ TAB: PREDICT ══════════════════════════════════════════════ -->
+  <div class="tab-pane active" id="tab-predict">
+
+    <div class="hero">
+      <h1>Universal Food Shelf-Life<br><span class="gradient-text">Intelligence System</span></h1>
+      <p class="hero-sub">XGBoost ML · 70+ foods · Live weather · NLP input · What-If simulator</p>
+      <div class="hero-stats">
+        <div class="hstat"><span>{{ model_metrics.get('accuracy', 92) }}%</span>Accuracy</div>
+        <div class="hstat"><span>5000</span>Training samples</div>
+        <div class="hstat"><span>70+</span>Food types</div>
+        <div class="hstat"><span>2</span>ML Models</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+
+      <!-- Input Panel -->
+      <div class="panel">
+        <div class="panel-header"><span>⚙</span><h2>Storage Conditions</h2></div>
+
+        <div class="form-group">
+          <label>Type any food name <span class="badge-new">NLP</span></label>
+          <div class="nlp-wrap">
+            <span class="nlp-icon">🔍</span>
+            <input type="text" id="nlp-input" placeholder='e.g. "chicken biryani", "raw fish", "olive oil"' autocomplete="off">
+          </div>
+          <span id="nlp-result" class="input-hint"></span>
+        </div>
+
+        <!-- Food preview card -->
+        <div class="food-preview" id="food-preview">
+          <div class="food-emoji" id="food-emoji">🍽</div>
+          <div class="food-meta">
+            <div class="food-meta-name" id="food-meta-name">Select a food</div>
+            <div class="food-meta-tags" id="food-meta-tags">
+              <span class="ftag" id="ftag-cat">—</span>
+              <span class="ftag" id="ftag-cuis">—</span>
+            </div>
+            <div class="perish-bar-wrap">
+              <div class="perish-label">Perishability</div>
+              <div class="perish-track"><div class="perish-fill" id="perish-fill"></div></div>
+              <div class="perish-val" id="perish-val">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Or select from list</label>
+          <select id="food_item" onchange="onFoodChange()">
+            {% for f in food_items %}
+            <option value="{{ f }}">{{ f.replace('_', ' ').title() }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Storage Type</label>
+          <div class="storage-grid">
+            {% for s in storage_types %}
+            <button class="storage-btn {% if loop.first %}active{% endif %}" data-value="{{ s }}">
+              {% if s == 'refrigerator' %}🧊
+              {% elif s == 'freezer' %}❄️
+              {% elif s == 'pantry' %}🏠
+              {% elif s == 'counter' %}🍽
+              {% elif s == 'cellar' %}🏚
+              {% else %}📦{% endif %}
+              {{ s.replace('_',' ').title() }}
+            </button>
+            {% endfor %}
+          </div>
+          <input type="hidden" id="storage_type" value="{{ storage_types[0] }}">
+        </div>
+
+        <div class="sensor-row">
+          <div class="form-group">
+            <label>Temperature (°C)
+              <button class="refresh-btn" id="refresh-weather" title="Refresh live weather">↻</button>
+            </label>
+            <input type="number" id="temperature" value="25" min="-20" max="60" step="0.1">
+            <span class="input-hint" id="temp-hint"></span>
+          </div>
+          <div class="form-group">
+            <label>Humidity (%)</label>
+            <input type="number" id="humidity" value="65" min="0" max="100" step="1">
+            <span class="input-hint" id="hum-hint"></span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>CO₂ Level (ppm)
+            <span class="tooltip-wrap" data-tip="Outdoor ~420 · Indoor ~800 · Stuffy ~1200 · Poor ventilation >1500">ⓘ</span>
+          </label>
+          <input type="number" id="co2_level" value="800" min="400" max="5000" step="10">
+          <div class="co2-presets">
+            <button onclick="setCO2(420)">🌿 Outdoor</button>
+            <button onclick="setCO2(800)">🏠 Indoor</button>
+            <button onclick="setCO2(1200)">😮‍💨 Stuffy</button>
+            <button onclick="setCO2(1800)">⚠ Poor ventilation</button>
+          </div>
+        </div>
+
+        <button class="predict-btn" id="predict-btn" onclick="predict()">
+          <span id="btn-text">🔮 Predict Expiry</span>
+        </button>
+        <div id="weather-status" class="weather-status-bar">Fetching live weather for your location...</div>
+      </div>
+
+      <!-- Result Panel -->
+      <div class="panel result-panel" id="result-card">
+        <div class="panel-header"><span>📊</span><h2>Prediction Result</h2></div>
+
+        <div id="result-placeholder" class="result-placeholder">
+          <div class="placeholder-anim">🥦</div>
+          <p style="font-weight:600;margin-top:1rem;">Ready to analyse</p>
+          <p style="font-size:13px;color:var(--text2);margin-top:6px;">Select a food, set conditions, and click Predict</p>
+          <div class="placeholder-features">
+            <div class="pf-item">🤖 XGBoost ML model</div>
+            <div class="pf-item">🌐 Live weather data</div>
+            <div class="pf-item">🔬 What-If simulator</div>
+            <div class="pf-item">💡 Smart recommendations</div>
+          </div>
+        </div>
+
+        <div id="result-content" style="display:none"></div>
+
+        <!-- What-If Simulator -->
+        <div id="whatif-section" class="whatif-section" style="display:none">
+          <div class="whatif-header">
+            <span>🔬</span><h3>What-If Storage Simulator</h3>
+            <span class="badge-new">AI</span>
+          </div>
+          <p class="whatif-sub">How would your food last under different conditions?</p>
+          <div id="whatif-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Food Tips Strip -->
+    <div class="tips-strip">
+      <div class="tips-strip-header">
+        <span>📚</span>
+        <h3>Quick Storage Tips</h3>
+      </div>
+      <div class="tips-strip-grid">
+        <div class="qstrip-card">
+          <div class="qstrip-icon">🧊</div>
+          <div class="qstrip-title">Refrigerator</div>
+          <div class="qstrip-body">Keep at 4°C. Raw meat on bottom shelf. Don't overfill — air must circulate.</div>
+        </div>
+        <div class="qstrip-card">
+          <div class="qstrip-icon">❄️</div>
+          <div class="qstrip-title">Freezer</div>
+          <div class="qstrip-body">-18°C stops bacteria. Label with dates. Freeze in portions to avoid waste.</div>
+        </div>
+        <div class="qstrip-card">
+          <div class="qstrip-icon">🏠</div>
+          <div class="qstrip-title">Pantry</div>
+          <div class="qstrip-body">Cool, dry, dark. Use airtight containers for grains. FIFO rule always.</div>
+        </div>
+        <div class="qstrip-card">
+          <div class="qstrip-icon">📦</div>
+          <div class="qstrip-title">Airtight Containers</div>
+          <div class="qstrip-body">Remove air before sealing. Add silica gel for dry foods. Use glass for odors.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Facts Section -->
+    <div class="facts-section">
+      <div class="facts-header"><span>🌍</span><h3>Food Waste & Science Facts</h3></div>
+      <div class="facts-grid" id="facts-grid">
+        <div class="fact-card loading-pulse">Loading facts...</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══ TAB: BATCH ═════════════════════════════════════════════════ -->
+  <div class="tab-pane" id="tab-batch">
+    <div class="panel" style="max-width:900px;margin:2rem auto;">
+      <div class="panel-header"><span>📋</span><h2>Batch Food Checker</h2></div>
+      <p style="color:var(--text2);font-size:13px;margin-bottom:1.5rem;">
+        Check multiple foods at once — great for weekly meal planning, restaurants, or households.
+      </p>
+      <div id="batch-rows"></div>
+      <div style="display:flex;gap:12px;margin-top:1rem;flex-wrap:wrap;">
+        <button class="secondary-btn" onclick="addBatchRow()">+ Add Food</button>
+        <button class="secondary-btn" onclick="addBatchPreset('kitchen')">🏠 Add kitchen staples</button>
+        <button class="secondary-btn" onclick="addBatchPreset('indian')">🍛 Add Indian meal</button>
+        <button class="predict-btn" onclick="runBatch()" style="flex:1;max-width:200px;">Analyse All</button>
+      </div>
+      <div id="batch-results" style="margin-top:1.5rem;"></div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: TIPS ══════════════════════════════════════════════════ -->
+  <div class="tab-pane" id="tab-tips">
+    <div style="max-width:900px;margin:2rem auto;">
+      <div class="tips-page-header">
+        <h2>🧠 The Complete Food Storage Guide</h2>
+        <p>Science-backed tips to maximise freshness and reduce waste</p>
+      </div>
+
+      <div class="storage-guide-grid">
+
+        <div class="guide-card refrigerator-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">🧊</span>
+            <div>
+              <div class="guide-title">Refrigerator</div>
+              <div class="guide-temp">Ideal: 2–4°C</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Set to exactly 4°C — the sweet spot for most foods</li>
+            <li>✅ Raw meat always on the lowest shelf</li>
+            <li>✅ Keep the door closed as much as possible</li>
+            <li>✅ Store milk at the back, not the door</li>
+            <li>✅ Separate fruits and veggies into different drawers</li>
+            <li>❌ Don't store bananas, tomatoes, potatoes, or onions</li>
+          </ul>
+          <div class="guide-badge">Best for: Dairy · Meat · Leftovers · Most vegetables</div>
+        </div>
+
+        <div class="guide-card freezer-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">❄️</span>
+            <div>
+              <div class="guide-title">Freezer</div>
+              <div class="guide-temp">Ideal: -18°C or below</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Freeze meat within 2 days of purchase</li>
+            <li>✅ Use freezer-safe bags — remove all air</li>
+            <li>✅ Label everything with food name + date</li>
+            <li>✅ Thaw in fridge, never on the counter</li>
+            <li>✅ Blanch vegetables before freezing</li>
+            <li>❌ Don't refreeze thawed food</li>
+          </ul>
+          <div class="guide-badge">Best for: Meat · Cooked meals · Bread · Berries</div>
+        </div>
+
+        <div class="guide-card pantry-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">🏠</span>
+            <div>
+              <div class="guide-title">Pantry / Cupboard</div>
+              <div class="guide-temp">Ideal: 15–21°C, dark & dry</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Use FIFO — First In, First Out rotation</li>
+            <li>✅ Airtight containers for grains, pulses, flour</li>
+            <li>✅ Keep away from stove heat</li>
+            <li>✅ Bay leaves in grain containers repel insects</li>
+            <li>✅ Check regularly for moisture and pests</li>
+            <li>❌ Don't store onions and potatoes together</li>
+          </ul>
+          <div class="guide-badge">Best for: Grains · Oils · Canned food · Dried pulses</div>
+        </div>
+
+        <div class="guide-card counter-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">🍽</span>
+            <div>
+              <div class="guide-title">Counter / Room Temp</div>
+              <div class="guide-temp">~20–30°C</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Bananas ripen better on the counter</li>
+            <li>✅ Tomatoes keep more flavor at room temp</li>
+            <li>✅ Cover cooked food — use lids or cling wrap</li>
+            <li>✅ Consume cooked food within 2 hours</li>
+            <li>❌ Never leave meat or fish at room temp</li>
+            <li>❌ Keep away from sunlight and heat</li>
+          </ul>
+          <div class="guide-badge">Best for: Bananas · Tomatoes · Onions · Bread (short term)</div>
+        </div>
+
+        <div class="guide-card oil-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">🫒</span>
+            <div>
+              <div class="guide-title">Oils & Fats</div>
+              <div class="guide-temp">Cool, dark place</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Store in dark bottles away from sunlight</li>
+            <li>✅ Olive oil: keep below 20°C after opening</li>
+            <li>✅ Coconut oil solidifies in cold — that's normal</li>
+            <li>✅ Ghee stays good for 1 year if water-free</li>
+            <li>✅ Smell test: rancid oil smells like crayons</li>
+            <li>❌ Don't store near the stove — heat degrades oils</li>
+          </ul>
+          <div class="guide-badge">Best storage: Dark pantry shelf or cupboard</div>
+        </div>
+
+        <div class="guide-card ferment-card">
+          <div class="guide-card-top">
+            <span class="guide-emoji">🥒</span>
+            <div>
+              <div class="guide-title">Fermented Foods</div>
+              <div class="guide-temp">Fridge after opening</div>
+            </div>
+          </div>
+          <ul class="guide-tips-list">
+            <li>✅ Always use clean, dry utensils — no moisture contamination</li>
+            <li>✅ Pickles last longer submerged in brine</li>
+            <li>✅ Kimchi: keep tightly sealed to prevent odor spread</li>
+            <li>✅ Miso: press cling wrap directly onto surface</li>
+            <li>✅ Kombucha: refrigerate after reaching desired tartness</li>
+            <li>❌ Don't use metal containers — acids corrode them</li>
+          </ul>
+          <div class="guide-badge">Best storage: Fridge in glass jars</div>
+        </div>
+
+      </div>
+
+      <!-- Extended Facts -->
+      <div class="extended-facts">
+        <h3>🔬 Food Science You Should Know</h3>
+        <div class="science-grid">
+          <div class="science-card">
+            <div class="sci-icon">🌡</div>
+            <div class="sci-title">The Danger Zone</div>
+            <div class="sci-body">Bacteria multiply most rapidly between <strong>4°C and 60°C</strong>. Never leave cooked food in this zone for more than 2 hours.</div>
+          </div>
+          <div class="science-card">
+            <div class="sci-icon">💨</div>
+            <div class="sci-title">Ethylene Gas</div>
+            <div class="sci-body">Apples, bananas, and mangoes release ethylene — a ripening hormone. Store them separately to stop early spoilage of nearby produce.</div>
+          </div>
+          <div class="science-card">
+            <div class="sci-icon">💧</div>
+            <div class="sci-title">Water Activity</div>
+            <div class="sci-body">Foods with high water content (>0.85 Aw) support bacterial growth. Drying, salting, or sugaring reduces this and extends shelf life.</div>
+          </div>
+          <div class="science-card">
+            <div class="sci-icon">🧪</div>
+            <div class="sci-title">Maillard Reaction</div>
+            <div class="sci-body">Cooking food above 140°C causes browning that kills surface bacteria. Proper cooking temperature is a critical safety step.</div>
+          </div>
+          <div class="science-card">
+            <div class="sci-icon">🧂</div>
+            <div class="sci-title">Salt & Sugar as Preservatives</div>
+            <div class="sci-body">Salt draws out moisture via osmosis, making food inhospitable to bacteria. This is why pickles and jams last months without refrigeration.</div>
+          </div>
+          <div class="science-card">
+            <div class="sci-icon">🌍</div>
+            <div class="sci-title">Global Food Waste</div>
+            <div class="sci-body">1.3 billion tonnes of food is wasted every year — enough to feed 3 billion people. Proper storage could reduce this by up to 45%.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ TAB: ABOUT ═════════════════════════════════════════════════ -->
+  <div class="tab-pane" id="tab-about">
+    <div style="max-width:800px;margin:2rem auto;">
+
+      <div class="panel">
+        <div class="panel-header"><span>🏗</span><h2>System Architecture</h2></div>
+        <div class="arch-grid">
+          <div class="arch-box"><div class="arch-icon">🖥</div><div class="arch-title">Frontend</div><div class="arch-items">HTML5 · CSS3 · Vanilla JS · PWA</div></div>
+          <div class="arch-box"><div class="arch-icon">⚙</div><div class="arch-title">Backend</div><div class="arch-items">Python · Flask · REST API</div></div>
+          <div class="arch-box"><div class="arch-icon">🤖</div><div class="arch-title">ML Pipeline</div><div class="arch-items">XGBoost · scikit-learn · Feature Engineering</div></div>
+          <div class="arch-box"><div class="arch-icon">🌐</div><div class="arch-title">APIs</div><div class="arch-items">Open-Meteo · Geolocation API</div></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.5rem;">
+        <div class="panel-header"><span>📊</span><h2>ML Model Details</h2></div>
+        <div class="model-table">
+          <div class="model-row header"><span>Model</span><span>Type</span><span>Metric</span><span>Score</span></div>
+          <div class="model-row">
+            <span>XGBoost Regressor</span><span>Regression</span><span>MAE</span>
+            <span style="color:#22c55e">{{ model_metrics.get('mae','~0.8') }} days</span>
+          </div>
+          <div class="model-row">
+            <span>XGBoost Classifier</span><span>Classification</span><span>Accuracy</span>
+            <span style="color:#22c55e">{{ model_metrics.get('accuracy',92) }}%</span>
+          </div>
+        </div>
+        <div style="margin-top:1.5rem;">
+          <p style="font-size:13px;color:var(--text2);margin-bottom:8px;font-weight:600;">Key Engineered Features:</p>
+          <div class="feature-tags">
+            <span>Perishability Index</span><span>Spoilage Risk Index</span>
+            <span>Temp×Humidity Interaction</span><span>Moisture Content</span>
+            <span>Protein Content</span><span>Combined Stress Score</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.5rem;">
+        <div class="panel-header"><span>🎯</span><h2>Food Categories</h2></div>
+        <div class="category-grid">
+          <div class="cat-card">🥦 Vegetables<span>14 types</span></div>
+          <div class="cat-card">🍎 Fruits<span>9 types</span></div>
+          <div class="cat-card">🍗 Meat & Seafood<span>6 types</span></div>
+          <div class="cat-card">🧀 Dairy<span>6 types</span></div>
+          <div class="cat-card">🍛 Indian Dishes<span>19 dishes</span></div>
+          <div class="cat-card">🍜 Global Cuisines<span>12 dishes</span></div>
+          <div class="cat-card">📦 Packaged<span>8 types</span></div>
+          <div class="cat-card">🫙 Oils & Ghee<span>7 types</span></div>
+          <div class="cat-card">🌾 Grains & Pulses<span>4 types</span></div>
+          <div class="cat-card">🥒 Fermented<span>5 types</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<footer class="footer">
+  <span>🥦 FreshSense AI · Built with Python, Flask & XGBoost</span>
+  <span style="color:var(--text2)">Mini Project · Machine Learning · 2026</span>
+</footer>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
